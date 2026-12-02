@@ -1,55 +1,75 @@
 #include "Observer.h"
 #include "Atan.h"
+#include "math.h"
 
-static int32_t sign(uint16_t x ,uint16_t Layer)
-{
-	if (x > Layer) 	return 65535;
-	if (x < -Layer) return -65535;
-	
-	/* 原代码为：return x/Layer*65535，但是包含除法，影响运算时间。故代入Layer实际值，把65535/Layer化简为410 */
-	return x*410;
-}
+#define _IQmpy(A,B)    (int32_t)((A*B)>>15)  //IQ格式相乘
+#define _IQmpy2(A)     (int32_t)(A<<1)       //乘2
+#define Abs(A)    ((A>=0)?A:-A)  // 绝对值函数
 
 void Smo_ObserverInit(SMO_Type *Smo)
 {
-	Smo->Uk_Q13 							= 8192 / 4096;
-	Smo->Ik_Q13 					 		= 8192 * 5.0 / 16384 / 0.001 / IbusSampleOpa;
-	Smo->Ls_PreProcess_Q8  		= (256 / MotorLs) / PWM_FREQUENCY;
-	Smo->Rs_PreProcess_Q13 		= MotorRs * Smo->Ik_Q13;
-	Smo->Layer_PreProcess_Q13 = 0.1 * Smo->Ik_Q13;
+	Smo->Fsmopos = exp((-MotorRs/MotorLs)*(0.000125));
+	Smo->Gsmopos = (VDH_MAX_VALUE/CUR_FULL_VALUE)*(1/MotorRs)*(1-Smo->Fsmopos);
+	Smo->Fsmoposn = (int32_t)(Smo->Fsmopos*32768);
+	Smo->Gsmoposn = (int32_t)(Smo->Gsmopos*32768);
+	Smo->Kslide = 2000;    
+	Smo->Kslf = 2000;     
+	Smo->E0 = 16384;
 }
 
+int32_t  IQsat( int32_t Uint,int32_t  U_max, int32_t U_min) 
+{
+	int32_t Uout; 
+ 	if(Uint<= U_min)
+		Uout= U_min;
+	else if( Uint>=U_max)
+		Uout= U_max;
+	else
+	  Uout= Uint;
+ 
+  return  Uout; 
+}
+
+uint16_t detha1 = 0,detha2 = 0 ;
 uint16_t Smo_Observer(sType_Complex *StatCurr ,sType_Complex *StatVolt ,SMO_Type *Smo)
 {
-	int32_t E_AlphaOld_z;
-	int32_t E_BetaOld_z;
+	Smo->Valpha = StatVolt->Real;
+	Smo->Vbeta	= StatVolt->Imag;
+	Smo->Ialpha	= StatCurr->Real;
+	Smo->Ibeta	= StatCurr->Imag;
 	
-	E_AlphaOld_z = Smo->E_Alpha_z;
-	E_BetaOld_z	 = Smo->E_Beta_z;
-	
-	Smo->I_Alpha = StatCurr->Real;
-	Smo->I_Beta	 = StatCurr->Imag;
-	Smo->V_Alpha = StatVolt->Real;
-	Smo->V_Beta  = StatVolt->Imag;
+  /*	Sliding mode current observer	*/
+  Smo->EstIalpha = _IQmpy(Smo->Fsmoposn,Smo->EstIalpha) + _IQmpy(Smo->Gsmoposn,(Smo->Valpha-Smo->Ealpha-Smo->Zalpha));
+  Smo->EstIbeta  = _IQmpy(Smo->Fsmoposn,Smo->EstIbeta)  + _IQmpy(Smo->Gsmoposn,(Smo->Vbeta -Smo->Ebeta -Smo->Zbeta ));
 
-	Smo->I_Alpha_z_Old = Smo->I_Alpha_z>>21;
-	Smo->I_Beta_z_Old	 = Smo->I_Beta_z>>21;
+	/*	Current errors	*/
+  Smo->IalphaError = Smo->EstIalpha - Smo->Ialpha;
+  Smo->IbetaError  = Smo->EstIbeta  - Smo->Ibeta;
 	
-	Smo->I_Alpha_Err = Smo->I_Alpha - Smo->I_Alpha_z_Old;
-	Smo->I_Beta_Err	 = Smo->I_Beta	- Smo->I_Beta_z_Old;
-	
-	Smo->I_Alpha_z = Smo->I_Alpha_z + Smo->Ls_PreProcess_Q8 * ((Smo->V_Alpha*Smo->Uk_Q13 - Smo->Rs_PreProcess_Q13*Smo->I_Alpha_z_Old)
-									 + SMO_K_SLIDE*sign(Smo->I_Alpha_Err ,Smo->Layer_PreProcess_Q13));
-	Smo->I_Beta_z	 = Smo->I_Beta_z + Smo->Ls_PreProcess_Q8 * ((Smo->V_Beta*Smo->Uk_Q13 - Smo->Rs_PreProcess_Q13*Smo->I_Beta_z_Old)
-									 + SMO_K_SLIDE*sign(Smo->I_Beta_Err ,Smo->Layer_PreProcess_Q13));
+	/*  Sliding control calculator	*/
+	/* pV->Zalpha=pV->IalphaError*pV->Kslide/pV->E0) where E0=0.5 here*/
+	Smo->Zalpha = _IQmpy(IQsat(Smo->IalphaError,Smo->E0,-Smo->E0),_IQmpy2(Smo->Kslide));
+	Smo->Zbeta  = _IQmpy(IQsat(Smo->IbetaError ,Smo->E0,-Smo->E0),_IQmpy2(Smo->Kslide));
 
-	Smo->E_Alpha_z = SMO_K_SLIDE * sign(Smo->I_Alpha_Err ,Smo->Layer_PreProcess_Q13);
-	Smo->E_Beta_z  = SMO_K_SLIDE * sign(Smo->I_Beta_Err ,Smo->Layer_PreProcess_Q13);
+	Smo->Ealpha = LowPass_Fliter(Smo->Zalpha ,Smo->Ealpha);
+	Smo->Ebeta	= LowPass_Fliter(Smo->Zbeta ,Smo->Ebeta);
+	/*	Sliding control filter -> back EMF calculator	*/
+//  Smo->Ealpha = Smo->Ealpha + _IQmpy(Smo->Kslf,(Smo->Zalpha-Smo->Ealpha));
+//  Smo->Ebeta  = Smo->Ebeta  + _IQmpy(Smo->Kslf,(Smo->Zbeta -Smo->Ebeta));
 	
-	Smo->E_Alpha_z = LowPass_Fliter(Smo->E_Alpha_z ,E_AlphaOld_z);
-	Smo->E_Beta_z  = LowPass_Fliter(Smo->E_Beta_z ,E_BetaOld_z);
+	Smo->Angle_Est = GFLIB_ATanYX(-Smo->Ealpha ,Smo->Ebeta);
 	
-	Smo->Angle_Est = GFLIB_ATanYX(Smo->E_Beta_z, Smo->E_Alpha_z);
+//	detha2= 8* AngSpd.SpeedRef;		 
+//	if(detha1>= detha2)
+//	detha1-=5; 
+//	if(detha1<= detha2)
+//	detha1+=5; 
+//	if( Abs( detha1-detha2 )<=5 )
+//	detha1= detha2; 
+//	Smo->JZIQAngle = Smo->Angle_Est + detha1; //矫正无感角度相位偏差
+//	if( Smo->JZIQAngle >=65536)
+//	Smo->JZIQAngle-=65536;
+//	Smo->Angle_Est = Smo->JZIQAngle;
 	
 	return Smo->Angle_Est;
 }

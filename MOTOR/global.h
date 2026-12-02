@@ -210,31 +210,34 @@ typedef struct
 
 typedef struct
 {
-	uint16_t Ik_Q13;
-	uint16_t Uk_Q13;
-	uint16_t Ls_PreProcess_Q8;
-	uint16_t Rs_PreProcess_Q13;
-	uint16_t Layer_PreProcess_Q13;
+	float  	 Fsmopos;		   //滑膜常数1
+  float  	 Gsmopos;			 //滑膜常数2
+
+  int32_t  Ealpha;       //二相静止坐标系alpha-轴反电动势
+	int32_t  Ebeta;  	     //二相静止坐标系beta-轴反电动势
+  int32_t  Gsmoposn;     //滑膜常数1的Q15标幺值
+  int32_t  Fsmoposn;     //滑膜常数2的Q15标幺值
+  int32_t  Zbeta;        //beta轴滑膜观测器的z平面
+	int32_t  Zalpha;       //alfa轴滑膜观测器的z平面
 	
-	int16_t I_Alpha;
-	int16_t I_Beta;
-	int16_t V_Alpha;
-	int16_t V_Beta;
+	int32_t  Valpha;       //二相静止坐标系alpha-轴电压
+	int32_t  Vbeta;        //二相静止坐标系beta-轴电压	
+  int32_t  Ialpha;  	   //二相静止坐标系alpha-轴电流 
+  int32_t  Ibeta;  	     //二相静止坐标系beta-轴电流
+	int32_t  IalphaError;  //二相静止坐标系beta-轴电流误差
+  int32_t  IbetaError;   //二相静止坐标系beta-轴电流误差
+	int32_t  EstIalpha;    //滑膜估算alpha-轴电流
+  int32_t  EstIbeta;     //滑膜估算beta-轴电流 
 	
-	int16_t I_Alpha_Err;
-	int16_t I_Beta_Err;
+  int32_t  Kslide;       //滤波器系数	
+  int32_t  Kslf;         //滤波器系数
+  int32_t  E0;	         //滑膜的电流误差的限幅值 0.5
 	
-	int32_t I_Alpha_z;
-	int32_t I_Beta_z;
-	int32_t I_Alpha_z_Old;
-	int32_t I_Beta_z_Old;
-	
-	int32_t E_Alpha_z;
-	int32_t E_Beta_z;
-	
-	uint16_t Angle_Est;
+	uint16_t Angle_Est;		 //估算角度
+	uint16_t JZIQAngle;	 //相位误差矫正后的估算角度
 }SMO_Type;
-#define SMO_K_SLIDE 50
+#define VDH_MAX_VALUE  50
+#define CUR_FULL_VALUE 100
 
 #define Read_Mode 		 0
 #define Program_Mode 	 1

@@ -25,3 +25,4 @@
 .\output\exe\observer.o: .\Driver\Libraries\inc\cw32l010_uart.h
 .\output\exe\observer.o: Contol_Algorithm\Fliter.h
 .\output\exe\observer.o: .\MOTOR\Atan.h
+.\output\exe\observer.o: E:\Keil_v5\ARM\ARMCC\Bin\..\include\math.h
