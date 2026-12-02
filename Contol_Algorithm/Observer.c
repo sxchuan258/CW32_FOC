@@ -8,7 +8,7 @@
 
 void Smo_ObserverInit(SMO_Type *Smo)
 {
-	Smo->Fsmopos = exp((-MotorRs/MotorLs)*(0.000125));
+	Smo->Fsmopos = exp((-MotorRs/MotorLs)*(0.0001));
 	Smo->Gsmopos = (VDH_MAX_VALUE/CUR_FULL_VALUE)*(1/MotorRs)*(1-Smo->Fsmopos);
 	Smo->Fsmoposn = (int32_t)(Smo->Fsmopos*32768);
 	Smo->Gsmoposn = (int32_t)(Smo->Gsmopos*32768);
@@ -53,9 +53,6 @@ uint16_t Smo_Observer(sType_Complex *StatCurr ,sType_Complex *StatVolt ,SMO_Type
 
 	Smo->Ealpha = LowPass_Fliter(Smo->Zalpha ,Smo->Ealpha);
 	Smo->Ebeta	= LowPass_Fliter(Smo->Zbeta ,Smo->Ebeta);
-	/*	Sliding control filter -> back EMF calculator	*/
-//  Smo->Ealpha = Smo->Ealpha + _IQmpy(Smo->Kslf,(Smo->Zalpha-Smo->Ealpha));
-//  Smo->Ebeta  = Smo->Ebeta  + _IQmpy(Smo->Kslf,(Smo->Zbeta -Smo->Ebeta));
 	
 	Smo->Angle_Est = GFLIB_ATanYX(-Smo->Ealpha ,Smo->Ebeta);
 	

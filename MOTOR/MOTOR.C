@@ -133,7 +133,7 @@ void Motor_CurrentLoopRun(void)
 		break;
 	}
 	
-	Motor.Vbus 			= SampleData[0] * VbusSampleOpa; //Q12格式
+	Motor.Vbus 			= SampleData[0]; //Q12格式
 	Motor.AngSinCos = GFLIB_SinCos_F16(Motor.Angle);
 	Motor.StatCurr 	= GMCLIB_Clark_F16(Motor.PhaseCurr);
 	Motor.RotCurr 	= GMCLIB_Park_F16(Motor.StatCurr, Motor.AngSinCos);
